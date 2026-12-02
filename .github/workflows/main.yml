@@ -1,0 +1,78 @@
+name: Build MY DESK (Windows EXE + installer)
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-build.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-build.txt
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+        env:
+          PYTHONUTF8: "1"
+
+      - name: Build EXE with PyInstaller
+        run: >
+          pyinstaller --noconfirm --clean --windowed --name MYDESK --icon assets/mydesk.ico
+          --exclude-module PySide6.QtWebEngineCore --exclude-module PySide6.QtWebEngineWidgets
+          --exclude-module PySide6.Qt3DCore --exclude-module PySide6.QtQuick --exclude-module PySide6.QtQml
+          --exclude-module PySide6.QtMultimedia --exclude-module PySide6.QtCharts
+          --exclude-module PySide6.QtDataVisualization
+          main.py
+
+      - name: Check the EXE exists
+        shell: pwsh
+        run: |
+          if (!(Test-Path "dist/MYDESK/MYDESK.exe")) { throw "MYDESK.exe was not built" }
+
+      - name: Zip the portable version
+        shell: pwsh
+        run: Compress-Archive -Path dist/MYDESK -DestinationPath MYDESK-portable.zip
+
+      - name: Build the installer (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\mydesk.iss
+          if (!(Test-Path "installer_out/MYDESK-Setup.exe")) { throw "Installer was not built" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MYDESK-portable
+          path: MYDESK-portable.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MYDESK-Setup
+          path: installer_out/MYDESK-Setup.exe
+
+      - name: Attach to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            MYDESK-portable.zip
+            installer_out/MYDESK-Setup.exe
