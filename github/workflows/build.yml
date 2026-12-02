@@ -7,11 +7,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # only needed to attach files to a GitHub Release when you push a tag like v1.0.0
+  contents: write
 
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -28,8 +29,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-build.txt
 
-      - name: Run tests (storage, encryption, cleaner safety rules)
+      - name: Run tests
         run: python -m unittest discover -s tests -v
+        env:
+          PYTHONUTF8: "1"
 
       - name: Build EXE with PyInstaller
         run: >
@@ -44,7 +47,6 @@ jobs:
         shell: pwsh
         run: |
           if (!(Test-Path "dist/MYDESK/MYDESK.exe")) { throw "MYDESK.exe was not built" }
-          Get-ChildItem dist/MYDESK | Select-Object -First 8 | Format-Table Name, Length
 
       - name: Zip the portable version
         shell: pwsh
